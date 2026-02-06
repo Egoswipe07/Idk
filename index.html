@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini Pro Clone (Advanced)</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class', // Enable manual dark mode toggle
+            theme: {
+                extend: {
+                    colors: {
+                        gemini: {
+                            bg: '#f0f4f9',
+                            surface: '#ffffff',
+                            primary: '#1f1f1f',
+                            secondary: '#444746',
+                            dark: {
+                                bg: '#131314',
+                                surface: '#1e1f20',
+                                text: '#e3e3e3',
+                                border: '#444746'
+                            }
+                        }
+                    },
+                    typography: (theme) => ({
+                        DEFAULT: {
+                            css: {
+                                maxWidth: 'none',
+                                color: '#374151',
+                                'pre': { backgroundColor: '#1e293b', color: '#e2e8f0', padding: '1rem', borderRadius: '0.5rem' },
+                                'code': { color: '#ef4444', backgroundColor: '#f3f4f6', padding: '0.2rem 0.4rem', borderRadius: '0.25rem', fontWeight: '400' },
+                                'code::before': { content: '""' },
+                                'code::after': { content: '""' }
+                            }
+                        },
+                        dark: {
+                            css: {
+                                color: '#e3e3e3',
+                                'code': { backgroundColor: '#2d2e30', color: '#fca5a5' }
+                            }
+                        }
+                    })
+                }
+            }
+        }
+    </script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        /* Base Styles */
+        body, html { height: 100%; overflow: hidden; }
+        .dvh-screen { height: 100dvh; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+        .dark ::-webkit-scrollbar-thumb { background: #444746; }
+        ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+
+        /* Loader */
+        .loader { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #3b82f6; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Markdown Overrides */
+        .markdown-body p { margin-bottom: 0.75em; }
+        .markdown-body ul, .markdown-body ol { list-style-type: disc; margin-left: 1.5em; margin-bottom: 0.75em; }
+        .markdown-body pre { overflow-x: auto; margin-bottom: 1em; }
+        
+        /* Blinking Cursor for Typing Effect */
+        .typing-cursor::after {
+            content: '▋';
+            display: inline-block;
+            vertical-align: baseline;
+            animation: blink 1s step-end infinite;
+            color: #3b82f6;
+            margin-left: 2px;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    </style>
+</head>
+<body class="bg-gemini-bg text-gemini-primary dark:bg-gemini-dark-bg dark:text-gemini-dark-text transition-colors duration-200 antialiased">
+
+    <div id="loading" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white dark:bg-gemini-dark-bg">
+        <div class="loader mb-4 border-t-blue-600"></div>
+        <div class="text-gray-500 dark:text-gray-400 font-medium">Initializing...</div>
+    </div>
+
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-[#1e1f20] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all scale-95 opacity-0" id="settings-content">
+            <div class="p-6">
+                <h2 class="text-xl font-bold mb-4 dark:text-white">Settings</h2>
+                
+                <div class="mb-4">
+                    <label class="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">OpenRouter API Key</label>
+                    <input type="password" id="api-key-input" placeholder="sk-or-..." class="w-full bg-gray-100 dark:bg-[#2d2e30] border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-[#2d2e30] rounded-lg px-3 py-2 text-sm outline-none transition-all dark:text-white">
+                    <p class="text-[10px] text-gray-400 mt-1">Leave empty to use Mock Mode (Fake responses).</p>
+                </div>
+
+                <div class="mb-6">
+                    <label class="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">System Prompt</label>
+                    <textarea id="system-prompt-input" rows="3" class="w-full bg-gray-100 dark:bg-[#2d2e30] border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-[#2d2e30] rounded-lg px-3 py-2 text-sm outline-none transition-all resize-none dark:text-white" placeholder="You are a helpful AI assistant..."></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <button onclick="app.closeSettings()" class="px-4 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#2d2e30] rounded-lg">Cancel</button>
+                    <button onclick="app.saveSettings()" class="px-4 py-2 text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 rounded-lg shadow-md">Save Changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app" class="hidden flex dvh-screen w-full relative">
+        
+        <aside id="sidebar" class="bg-gemini-bg dark:bg-gemini-dark-bg w-72 h-full flex flex-col border-r border-gray-200 dark:border-gemini-dark-border absolute md:static z-20 transition-transform duration-300 transform -translate-x-full md:translate-x-0">
+            <div class="p-4 shrink-0">
+                <button onclick="app.createNewChat()" class="flex items-center gap-3 bg-[#dde3ea] dark:bg-[#2d2e30] hover:bg-[#d0d7de] dark:hover:bg-[#3c3d3f] text-gemini-secondary dark:text-gray-200 px-4 py-3 rounded-xl w-full transition-colors font-medium text-sm shadow-sm group">
+                    <svg class="w-5 h-5 text-gray-600 dark:text-gray-400 group-hover:text-blue-600 transition-colors" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    New Chat
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-2 space-y-1" id="chat-history-list">
+                </div>
+
+            <div class="p-4 border-t border-gray-200 dark:border-gemini-dark-border flex items-center justify-between shrink-0">
+                <button onclick="app.openSettings()" class="flex items-center gap-2 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-[#2d2e30] transition-colors">
+                    <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                    Settings
+                </button>
+                <button onclick="app.toggleTheme()" class="p-2 rounded-lg text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-[#2d2e30] transition-colors" id="theme-btn">
+                    </button>
+            </div>
+        </aside>
+
+        <div id="sidebar-overlay" onclick="app.toggleSidebar()" class="fixed inset-0 bg-black/50 z-10 hidden md:hidden backdrop-blur-sm transition-opacity"></div>
+
+        <main class="flex-1 flex flex-col h-full bg-white dark:bg-[#131314] relative w-full transition-colors">
+            
+            <header class="h-16 flex items-center justify-between px-4 sticky top-0 bg-white/90 dark:bg-[#131314]/90 backdrop-blur z-10 border-b border-transparent dark:border-[#2d2e30]">
+                <div class="flex items-center gap-2">
+                    <button onclick="app.toggleSidebar()" class="p-2 -ml-2 hover:bg-gray-100 dark:hover:bg-[#2d2e30] rounded-full md:hidden text-gray-600 dark:text-gray-300">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                    </button>
+                    <span class="font-semibold text-lg text-gray-700 dark:text-gray-200">Gemini</span>
+                    <span class="bg-gradient-to-r from-blue-500 to-purple-500 text-white text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Clone</span>
+                </div>
+            </header>
+
+            <div id="messages-container" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 pb-32 scroll-smooth">
+                <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center opacity-100">
+                    <div class="mb-6 w-16 h-16 rounded-2xl bg-white dark:bg-[#1e1f20] shadow-lg dark:shadow-none dark:border dark:border-[#2d2e30] flex items-center justify-center">
+                        <svg class="text-blue-500 w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
+                    </div>
+                    <h1 class="text-3xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-600 mb-2">Hello, Friend</h1>
+                    <p class="text-gray-500 dark:text-gray-400 text-sm md:text-base">Set your API Key in settings for real intelligence.</p>
+                </div>
+                </div>
+
+            <div class="absolute bottom-0 left-0 right-0 bg-white dark:bg-[#131314] pt-2 pb-6 px-4">
+                <div class="max-w-3xl mx-auto">
+                    <form onsubmit="app.handleSend(event)" class="relative flex items-end gap-2 bg-[#f0f4f9] dark:bg-[#1e1f20] rounded-[2rem] px-4 py-3 border border-transparent focus-within:border-gray-300 dark:focus-within:border-gray-600 focus-within:bg-white dark:focus-within:bg-[#1e1f20] transition-all">
+                        <textarea id="user-input" rows="1" class="flex-1 bg-transparent outline-none text-gray-800 dark:text-gray-200 placeholder-gray-500 py-2 resize-none max-h-32" placeholder="Ask anything..." oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
+                        <button type="submit" id="send-btn" class="mb-1 p-2 bg-transparent text-gray-400 hover:text-blue-600 dark:hover:text-white rounded-full transition-colors disabled:opacity-50">
+                            <svg class="w-6 h-6 transform rotate-90" fill="currentColor" viewBox="0 0 20 20"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        const app = {
+            state: {
+                chats: [],
+                currentChatId: null,
+                isSidebarOpen: false,
+                isGenerating: false,
+                darkMode: false,
+                settings: {
+                    apiKey: '',
+                    systemPrompt: 'You are a helpful AI assistant. Be concise and accurate.'
+                }
+            },
+            
+            dom: {
+                loading: document.getElementById('loading'),
+                app: document.getElementById('app'),
+                sidebar: document.getElementById('sidebar'),
+                overlay: document.getElementById('sidebar-overlay'),
+                historyList: document.getElementById('chat-history-list'),
+                messagesContainer: document.getElementById('messages-container'),
+                welcomeScreen: document.getElementById('welcome-screen'),
+                input: document.getElementById('user-input'),
+                sendBtn: document.getElementById('send-btn'),
+                themeBtn: document.getElementById('theme-btn'),
+                settingsModal: document.getElementById('settings-modal'),
+                settingsContent: document.getElementById('settings-content'),
+                apiKeyInput: document.getElementById('api-key-input'),
+                sysPromptInput: document.getElementById('system-prompt-input')
+            },
+
+            init() {
+                // Load LocalStorage
+                const savedState = localStorage.getItem('gemini_clone_state');
+                if (savedState) {
+                    const parsed = JSON.parse(savedState);
+                    this.state.chats = parsed.chats || [];
+                    this.state.settings = { ...this.state.settings, ...(parsed.settings || {}) };
+                    this.state.darkMode = parsed.darkMode || false;
+                }
+
+                // Apply Theme
+                this.applyTheme();
+
+                // Fake Boot Delay
+                setTimeout(() => {
+                    this.dom.loading.classList.add('hidden');
+                    this.dom.app.classList.remove('hidden');
+                    
+                    if (this.state.chats.length > 0) {
+                        this.switchChat(this.state.chats[0].id);
+                    } else {
+                        this.createNewChat(true);
+                    }
+                }, 600);
+            },
+
+            saveState() {
+                localStorage.setItem('gemini_clone_state', JSON.stringify({
+                    chats: this.state.chats,
+                    settings: this.state.settings,
+                    darkMode: this.state.darkMode
+                }));
+            },
+
+            // --- Theme & Settings ---
+            toggleTheme() {
+                this.state.darkMode = !this.state.darkMode;
+                this.applyTheme();
+                this.saveState();
+            },
+
+            applyTheme() {
+                const html = document.documentElement;
+                const btn = this.dom.themeBtn;
+                
+                if (this.state.darkMode) {
+                    html.classList.add('dark');
+                    btn.innerHTML = `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>`;
+                } else {
+                    html.classList.remove('dark');
+                    btn.innerHTML = `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>`;
+                }
+            },
+
+            openSettings() {
+                this.dom.apiKeyInput.value = this.state.settings.apiKey;
+                this.dom.sysPromptInput.value = this.state.settings.systemPrompt;
+                this.dom.settingsModal.classList.remove('hidden');
